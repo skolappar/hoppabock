@@ -92,7 +92,7 @@
     return say(t);
   }
 
-  /* Skolappars kodsnutt (kotten.js): omgångar, nivåer och nya försök. Den laddas med defer från
+  /* Skolappars kodsnutt (www.skolappar.org/kotten.js): omgångar, nivåer och nya försök. Den laddas med defer från
      skolappar.org och kan komma efter barnets första tryck – då väntar händelserna en stund
      (högst 15 s). Går tyst förbi om den aldrig kommer. */
   var skVantar = [], skForsok = 0;
@@ -117,8 +117,10 @@
     drag: null, fly: null, paus: null, miss: 0,
     bockH: 0, bockMal: 0, bockVick: 0, bockGlad: 0,
     partiklar: [], festT: 0, hintT: 99, kxMal: 0, returT: 0,
-    startRuta: null, igenRuta: null, hjalp: 0
+    startRuta: null, igenRuta: null, hjalp: 0,
+    forsta: 0, missHopp: 0, forsokT: 99, resultatVisat: false
   };
+  if (window.KOTTEN && KOTTEN.ladda) KOTTEN.ladda(['hej', 'vantar', 'forsok', 'godkand', 'jublar']);
 
   /* ---------------- layout ---------------- */
   function hbFor(lvl) {
@@ -178,6 +180,7 @@
   /* ---------------- spel ---------------- */
   function borja() {
     G.lvl = 0; G.klara = 0; G.stjarnor = 0; G.miss = 0; G.partiklar = [];
+    G.forsta = 0; G.missHopp = 0; G.resultatVisat = false;
     G.bockMal = hbFor(0); G.bockH = G.bockMal;
     G.kx = L.xs; G.fas = 'spring'; G.hintT = 0;
     berRakna();
@@ -186,6 +189,7 @@
   }
   function omstart() {
     G.fas = 'spring'; G.lvl = 0; G.klara = 0; G.stjarnor = 0; G.miss = 0; G.partiklar = [];
+    G.forsta = 0; G.missHopp = 0; G.resultatVisat = false; G.ky = 0; G.fly = null; G.paus = null;
     G.bockMal = hbFor(0); G.kx = L.xs; G.hintT = 0;
     berRakna();
     say('Nu springer vi igen!');
@@ -211,6 +215,8 @@
   function landa(ok) {
     var A = G.fly.A;
     if (ok) {
+      if (G.missHopp === 0) G.forsta++;
+      G.missHopp = 0;
       G.klara = Math.min(4, G.klara + 1);
       G.stjarnor = G.klara;
       ljudLand(); ljudStjarna(G.klara - 1);
@@ -232,13 +238,13 @@
           G.fas = 'fest'; G.festT = 0;
           ljudFest();
           sayKo('Fest! Du klarade alla!');
-          /* fyra hopp; varje bom drar ned resultatet lite (fyra rätt på första försöket = 100) */
-          sk('round_done', Math.round(100 * 4 / (4 + G.miss)));
+          /* resultatet: andelen hopp som gick över på första försöket */
+          sk('round_done', Math.round(100 * G.forsta / 4));
         }
       } };
       G.fly = null;
     } else {
-      G.miss++; G.bockVick = 1;
+      G.miss++; G.missHopp++; G.forsokT = 0; G.bockVick = 1;
       ljudBom();
       gnistor(L.tx, L.gy, 8);
       say(G.miss >= 2 ? 'Högre! Dra högre upp!' : 'Oj! Nästan. En gång till!');
@@ -318,7 +324,26 @@
     } else if (G.fas === 'fest') {
       G.festT += dt;
       if (Math.random() < dt * 12) konfetti();
+      /* resultatet när festen har börjat och berömmet hörts en stund */
+      if (G.festT > 1.6 && !G.resultatVisat && window.SKAL) {
+        G.resultatVisat = true;
+        SKAL.resultat({
+          klara: G.klara, av: 4,
+          rad1: G.forsta + ' av 4 hopp över på första försöket',
+          rad2: 'Alla fyra hopp klara!'
+        });
+      }
     }
+    if (G.forsokT < 90) G.forsokT += dt;
+  }
+
+  /* Kottens humör efter vad som händer (Skolappars officiella figur, kotten/*.svg) */
+  function humor() {
+    if (G.fas === 'fest') return 'jublar';
+    if (G.fas === 'paus') return 'godkand';
+    if (G.fas === 'hoppa' && G.forsokT < 1.6) return 'forsok';
+    if (G.fas === 'hand' || G.fas === 'hoppa') return 'vantar';
+    return 'hej';
   }
 
   /* ---------------- ritning: former ---------------- */
@@ -643,7 +668,7 @@
     ctx.translate(x, y);
     if (tilt) ctx.rotate(tilt);
     if (sq !== 1) ctx.scale(1 / Math.sqrt(sq), sq);
-    if (window.KOTTEN && KOTTEN.drawAtFeet) KOTTEN.drawAtFeet(ctx, 0, 0, L.ks, { wave: wave });
+    if (window.KOTTEN && KOTTEN.drawAtFeet) KOTTEN.drawAtFeet(ctx, 0, 0, L.ks, { mood: humor() });
     ctx.restore();
 
     /* skugga */
@@ -747,33 +772,6 @@
       ctx.restore();
     }
 
-    /* intro */
-    if (G.fas === 'intro') {
-      ctx.fillStyle = 'rgba(32,52,30,.30)';
-      ctx.fillRect(0, 0, W, H);
-      var bh3 = Math.min(H * 0.38, W * 0.44);
-      var cy = H * 0.44 - bh3 * 0.06;
-      var bw = Math.min(W * 0.78, H * 0.88);
-      ctx.save();
-      ctx.fillStyle = 'rgba(255,252,244,.96)';
-      rr(W / 2 - bw / 2, cy - bh3 * 0.5, bw, bh3, Math.min(bw, bh3) * 0.12); ctx.fill();
-      txt('HOPPA BOCK', W / 2, cy - bh3 * 0.12, Math.min(W, H) * 0.105, '#6a4a26');
-      txt('spring och hoppa över', W / 2, cy + bh3 * 0.20, Math.min(W, H) * 0.044, '#8a6a44');
-      ctx.restore();
-      var br = Math.min(W, H) * 0.050;
-      var kn = vidareKnapp(W / 2, cy + bh3 * 0.5 + br * 2.7, tid, 'play', '#63bda8', br);
-      G.startRuta = kn;
-    }
-
-    /* fest */
-    if (G.fas === 'fest') {
-      var pul = 1 + 0.05 * Math.sin(tid * 3);
-      kapell('FEST!', W / 2, H * 0.17, L.fs * 1.9 * pul, '#6a4a26');
-      /* ovanför rutan »För dig som är vuxen« nere till höger, så att trycket inte hamnar på den */
-      var ir = Math.min(W, H) * 0.044;
-      G.igenRuta = vidareKnapp(W * 0.87, Math.min(H * 0.85, H - 60 - ir * 2.3), tid, 'igen', '#e8955f', ir);
-    } else G.igenRuta = null;
-
     /* hjälpande prickad väg i spring-fasen */
     if (G.fas === 'spring' && G.hintT < 4) {
       var al2 = 0.30 + 0.22 * Math.sin(tid * 4);
@@ -813,8 +811,7 @@
   function ner(e) {
     var p = pos(e);
     ac();
-    if (G.fas === 'intro') { borja(); return; }
-    if (G.fas === 'fest') { if (iRuta(p, G.igenRuta)) omstart(); return; }
+    if (G.fas === 'intro' || G.fas === 'fest') return;   /* startskärmen och resultatet är HTML (skal.js) */
     if (G.fas === 'spring') { G.run = true; e.preventDefault(); return; }
     if (G.fas === 'hand') {
       var hx = (L.bx0 + L.bx1) / 2, hy = L.gy - G.bockH * 1.02;
@@ -848,6 +845,15 @@
   window.addEventListener('pointerup', upp);
   window.addEventListener('pointercancel', function () { G.drag = null; G.run = false; });
   c.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ---------------- startskärmen och resultatet (skal.js) ---------------- */
+  function tillStart() {
+    G.fas = 'intro'; G.lvl = 0; G.klara = 0; G.stjarnor = 0; G.miss = 0; G.partiklar = [];
+    G.bockMal = hbFor(0); G.kx = L.xs; G.ky = 0; G.fly = null; G.paus = null; G.drag = null; G.run = false;
+    texten = ''; berRakna();
+    if (window.__rostStopp) window.__rostStopp();
+  }
+  if (window.SKAL) SKAL.koppla({ spela: function () { ac(); borja(); }, igen: function () { ac(); omstart(); }, tillbaka: tillStart });
 
   /* ---------------- testkrok ---------------- */
   window.__hb = {

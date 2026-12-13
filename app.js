@@ -34,6 +34,7 @@
     return AC;
   }
   function ton(f1, f2, dur, typ, vol, fordroj) {
+    if (window.__tyst) return;   /* ljudknappen uppe till höger */
     var a = ac(); if (!a) return;
     var t0 = a.currentTime + (fordroj || 0);
     var o = a.createOscillator(), g = a.createGain();
@@ -47,6 +48,7 @@
     o.start(t0); o.stop(t0 + dur + 0.02);
   }
   function brus(dur, vol, frek) {
+    if (window.__tyst) return;
     var a = ac(); if (!a) return;
     var n = Math.floor(a.sampleRate * dur);
     var buf = a.createBuffer(1, n, a.sampleRate);
@@ -76,10 +78,36 @@
 
   /* ---------------- röst ---------------- */
   var texten = '', textTid = 99;
+  /* say: svar på det barnet just gjorde – får avbryta det som sägs. */
   function say(t) {
     texten = t; textTid = 0;
     if (window.__rost && window.__rost(t)) return true;
     return false;
+  }
+  /* sayKo: det spelet säger av sig självt (nästa steg, bocken reser sig) – väntar tills
+     repliken som spelas är klar, så att berömmet inte klipps av. */
+  function sayKo(t) {
+    texten = t; textTid = 0;
+    if (window.__rostKo && window.__rostKo(t)) return true;
+    return say(t);
+  }
+
+  /* Skolappars kodsnutt (kotten.js): omgångar, nivåer och nya försök. Den laddas med defer från
+     skolappar.org och kan komma efter barnets första tryck – då väntar händelserna en stund
+     (högst 15 s). Går tyst förbi om den aldrig kommer. */
+  var skVantar = [], skForsok = 0;
+  function skKlar() { return !!(window.skolappar && typeof window.skolappar.event === 'function'); }
+  function skSkicka() {
+    if (skKlar()) {
+      var lista = skVantar; skVantar = [];
+      for (var i = 0; i < lista.length; i++) { try { window.skolappar.event(lista[i][0], lista[i][1]); } catch (e) {} }
+    } else if (++skForsok < 15) setTimeout(skSkicka, 1000);
+    else skVantar = [];
+  }
+  function sk(namn, varde) {
+    skVantar.push([namn, varde]);
+    if (skKlar()) skSkicka();
+    else if (skVantar.length === 1) { skForsok = 0; setTimeout(skSkicka, 1000); }
   }
 
   /* ---------------- tillstånd ---------------- */
@@ -113,6 +141,8 @@
     L.tx = L.bx0 - L.ks * 0.40;                       /* satsmärket, där hon stannar */
     L.lx = Math.min(W - L.ks * 0.60, L.bx1 + L.ks * 0.58); /* där hon landar */
     L.stjR = Math.max(11, Math.min(W, H) * 0.026);
+    /* ljudknappen (ljudknapp.js) under stjärnorna uppe till höger */
+    if (window.__ljudPlats) window.__ljudPlats(L.stjR * 3.85 + 10, L.stjR * 0.6);
     L.fs = Math.max(15, Math.min(W * 0.042, H * 0.040, 26));
     L.handR = Math.max(38, L.ks * 0.26);
     L.spd = Math.max(220, W * 0.40);
@@ -152,18 +182,20 @@
     G.kx = L.xs; G.fas = 'spring'; G.hintT = 0;
     berRakna();
     say('Hej! Nu hoppar vi bock!');
+    sk('round_start');
   }
   function omstart() {
     G.fas = 'spring'; G.lvl = 0; G.klara = 0; G.stjarnor = 0; G.miss = 0; G.partiklar = [];
     G.bockMal = hbFor(0); G.kx = L.xs; G.hintT = 0;
     berRakna();
     say('Nu springer vi igen!');
+    sk('round_start');
   }
 
   function tillHand() {
     G.run = false; G.kx = L.tx; G.fas = 'hand';
     ljudStopp();
-    say('Sätt händerna på ryggen!');
+    sayKo('Sätt händerna på ryggen!');
   }
   function sattsHand() {
     G.fas = 'hoppa'; G.hjalp = 0;
@@ -193,12 +225,15 @@
           G.bockMal = hbFor(G.lvl);
           berRakna();
           ljudRes();
-          say(G.lvl === 3 ? 'Nu är bocken hög!' : 'Bocken reser sig!');
+          sayKo(G.lvl === 3 ? 'Nu är bocken hög!' : 'Bocken reser sig!');
+          sk('level', G.lvl + 1);
           G.fas = 'retur'; G.returT = 0; G.kxMal = L.xs;
         } else {
           G.fas = 'fest'; G.festT = 0;
           ljudFest();
-          say('Fest! Du klarade alla!');
+          sayKo('Fest! Du klarade alla!');
+          /* fyra hopp; varje bom drar ned resultatet lite (fyra rätt på första försöket = 100) */
+          sk('round_done', Math.round(100 * 4 / (4 + G.miss)));
         }
       } };
       G.fly = null;
@@ -207,6 +242,7 @@
       ljudBom();
       gnistor(L.tx, L.gy, 8);
       say(G.miss >= 2 ? 'Högre! Dra högre upp!' : 'Oj! Nästan. En gång till!');
+      sk('hint');
       G.fly = null;
       G.fas = 'hoppa'; G.hjalp = G.miss;
     }
@@ -270,7 +306,7 @@
       G.ky = Math.abs(Math.sin(u * 14)) * L.ks * 0.05;
       if (u >= 1) {
         G.ky = 0; G.kx = L.xs; G.fas = 'spring'; G.hintT = 0;
-        say('Nu springer vi igen!');
+        sayKo('Nu springer vi igen!');
       }
     } else if (G.fas === 'flyg' && G.fly) {
       var f = G.fly;
@@ -733,7 +769,9 @@
     if (G.fas === 'fest') {
       var pul = 1 + 0.05 * Math.sin(tid * 3);
       kapell('FEST!', W / 2, H * 0.17, L.fs * 1.9 * pul, '#6a4a26');
-      G.igenRuta = vidareKnapp(W * 0.87, H * 0.85, tid, 'igen', '#e8955f', Math.min(W, H) * 0.044);
+      /* ovanför rutan »För dig som är vuxen« nere till höger, så att trycket inte hamnar på den */
+      var ir = Math.min(W, H) * 0.044;
+      G.igenRuta = vidareKnapp(W * 0.87, Math.min(H * 0.85, H - 60 - ir * 2.3), tid, 'igen', '#e8955f', ir);
     } else G.igenRuta = null;
 
     /* hjälpande prickad väg i spring-fasen */

@@ -543,13 +543,16 @@
 
     /* kroppens mått: kort och rund kropp, benen blir längre när bocken reser sig */
     var len = x1 - x0;
-    var bodyH = Math.min(tj * 1.20, hb * 0.60);
+    /* när bocken reser sig blir kroppen djupare och benen kraftigare, så att den inte står på
+       styltor; benen blir aldrig mycket längre än kroppen är hög */
+    var bodyH = Math.max(Math.min(tj * 1.20, hb * 0.60), hb * 0.52);
+    var skala = bodyH / Math.min(tj * 1.20, hb * 0.60);
     var bodyTop = L.gy - hb, bodyBot = bodyTop + bodyH;
 
     /* ben: fyra ben från kroppens undersida ned till marken */
     var benX = [x0 + len * 0.13, x0 + len * 0.27, x1 - len * 0.29, x1 - len * 0.15];
     for (var i = 0; i < benX.length; i++) {
-      var bw2 = tj * 0.30;
+      var bw2 = tj * 0.30 * Math.min(1.7, skala);
       ctx.fillStyle = K.bockM;
       rr(benX[i] - bw2 / 2, bodyBot - tj * 0.18, bw2, (L.gy - bodyBot) + tj * 0.18, bw2 * 0.45);
       ctx.fill();
@@ -576,7 +579,8 @@
     /* huvudet vid bortre änden, vänt nedåt */
     var hx = x1 + tj * 0.10 + (glad + fest) * tj * 0.10;
     var hy = bodyTop + bodyH * 0.52 + (glad + fest) * -hb * 0.30;
-    var hw = tj * 0.92, hh = tj * 0.74;
+    var hk = Math.min(1.3, skala), hw = tj * 0.92 * hk, hh = tj * 0.74 * hk;
+    hx += (hw - tj * 0.92) * 0.8;   /* ett större huvud sitter lite längre fram */
     /* horn: två spetsiga horn som pekar uppåt och lite bakåt */
     ctx.fillStyle = '#b08e5e';
     for (var k = 0; k < 2; k++) {
@@ -621,7 +625,7 @@
 
     /* halsduk runt halsen, mellan kropp och huvud */
     ctx.fillStyle = K.scarf;
-    rr(x1 - tj * 0.46, bodyTop + bodyH * 0.04, tj * 0.50, bodyH * 0.94, tj * 0.14); ctx.fill();
+    rr(x1 - tj * 0.46, bodyTop + bodyH * 0.04, tj * 0.50, Math.min(bodyH * 0.94, tj * 1.15), tj * 0.14); ctx.fill();
     ctx.fillStyle = K.scarfK;
     rr(x1 - tj * 0.52, bodyTop + bodyH * 0.02, tj * 0.22, bodyH * 0.34, tj * 0.08); ctx.fill();
 
@@ -635,14 +639,18 @@
     ctx.restore();
 
     /* handflata på ryggen: pulserar medan barnet ska sätta händerna där */
+    var rIk = Math.min(L.handR * 0.72, len * 0.24);
+    var hxp = (x0 + x1) / 2, hyp = L.gy - hb - rIk * 0.35;
     if (G.fas === 'hand') {
-      var hxp = (x0 + x1) / 2, hyp = L.gy - hb * 1.02;
       var pul = 1 + 0.12 * Math.sin(tid * 5.2);
       ctx.save(); ctx.globalAlpha = 0.30;
       ctx.fillStyle = K.guld;
-      ctx.beginPath(); ctx.arc(hxp, hyp, L.handR * 1.5 * pul, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.arc(hxp, hyp, rIk * 1.9 * pul, 0, 6.3); ctx.fill();
       ctx.restore();
-      handIkon(hxp, hyp, L.handR * 0.72 * pul, 0.98, K.vit);
+      handIkon(hxp, hyp, rIk * pul, 0.98, K.vit);
+    } else if (G.fas === 'hoppa') {
+      /* händerna ligger kvar på ryggen tills hon hoppar */
+      handIkon(hxp, hyp, rIk, 0.85, K.vit);
     }
   }
 
@@ -759,7 +767,7 @@
     rr(px1 - r * 6.6, py1 - r * 1.75, r * 8.1, r * 3.5, r * 1.15); ctx.stroke();
     ctx.restore();
     for (var stj = 0; stj < 4; stj++) {
-      var x = px1 - stj * r * 2.0, y = py1;
+      var x = px1 - (3 - stj) * r * 2.0, y = py1;   /* den första stjärnan till vänster */
       if (stj < G.stjarnor) star(x, y, r, K.guld, K.guldK);
       else star(x, y, r, '#ded2ba', '#9a8a6c');
     }
